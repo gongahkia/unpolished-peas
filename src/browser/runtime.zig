@@ -281,15 +281,7 @@ fn elapsedSeconds(timestamp_ms: f64) f32 {
 
 fn syncInput() void {
     platform_input.beginFrame();
-    if (contract.pollInput() >= browser_input.legacy_bytes) {
-        std.mem.writeInt(u32, input_bytes[0..4], browser_input.request_marker, .little);
-        std.mem.writeInt(u32, input_bytes[4..8], @intFromBool(text_input.enabled), .little);
-        const written = contract.readInput(@intCast(@intFromPtr(&input_bytes)), browser_input.abi_bytes);
-        if (written == browser_input.abi_bytes or written == browser_input.legacy_bytes) {
-            const snapshot = browser_input.decode(input_bytes[0..written]) catch null;
-            if (snapshot) |value| value.apply(&platform_input);
-        }
-    }
+    if (browser_input.read(&input_bytes, text_input.enabled)) |snapshot| snapshot.apply(&platform_input);
     tick_input.submit(platform_input);
 }
 

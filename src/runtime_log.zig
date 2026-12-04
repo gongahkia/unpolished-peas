@@ -247,9 +247,14 @@ pub const RotatingFile = struct {
             error.FileNotFound, error.NotLink => {},
             else => return err,
         }
-        const lock_file = try dir.createFile(lock_name, .{ .truncate = false });
-        errdefer lock_file.close();
-        if (!try lock_file.tryLock(.exclusive)) return error.LogBusy;
+        const lock_file = dir.createFile(lock_name, .{
+            .truncate = false,
+            .lock = .exclusive,
+            .lock_nonblocking = true,
+        }) catch |err| switch (err) {
+            error.WouldBlock => return error.LogBusy,
+            else => return err,
+        };
         return .{ .dir = dir, .lock_file = lock_file, .name = name, .max_bytes = max_bytes, .archives = archives };
     }
 

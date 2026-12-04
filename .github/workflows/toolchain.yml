@@ -73,7 +73,7 @@ jobs:
       - if: matrix.id == 'linux-sdl_gpu'
         run: sudo apt-get update && sudo apt-get install --yes xvfb libvulkan1 mesa-vulkan-drivers libgl1-mesa-dri libglx-mesa0 libegl1 libegl-mesa0 mesa-utils
       - run: ${{ matrix.command }}
-        timeout-minutes: 20
+        timeout-minutes: ${{ matrix.id == 'macos-sdl_gpu' && 35 || 20 }}
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

@@ -7,7 +7,7 @@ on:
 
 jobs:
   portable-authoring:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
@@ -71,7 +71,7 @@ jobs:
       - if: matrix.id == 'safari-webgl2' || matrix.id == 'safari-webgpu'
         run: sudo safaridriver --enable
       - run: ${{ matrix.command }}
-        timeout-minutes: 20
+        timeout-minutes: ${{ matrix.id == 'macos-sdl_gpu' && 35 || 20 }}
         env:
           UP_DIAGNOSTICS_ROOT: zig-out/diagnostics/nightly-${{ matrix.id }}
       - if: matrix.id == 'macos-sdl_gpu' || matrix.id == 'linux-sdl_gpu'

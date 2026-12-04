@@ -214,13 +214,7 @@ fn elapsedSeconds(timestamp_ms: f64) f32 {
 
 fn syncInput() void {
     platform_input.beginFrame();
-    if (contract.pollInput() >= browser_input.abi_bytes) {
-        const written = contract.readInput(@intCast(@intFromPtr(&input_bytes)), browser_input.abi_bytes);
-        if (written == browser_input.abi_bytes) {
-            const snapshot = browser_input.decode(&input_bytes) catch null;
-            if (snapshot) |value| value.apply(&platform_input);
-        }
-    }
+    if (browser_input.read(&input_bytes, false)) |snapshot| snapshot.apply(&platform_input);
     tick_input.submit(platform_input);
 }
 

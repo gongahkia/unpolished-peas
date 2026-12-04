@@ -9,7 +9,7 @@ files, then grow into the focused guides linked below.
 Use Zig `0.15.2` and a current Peas source checkout; see
 [installation](installation.md#requirements) for prerequisites.
 This guide uses a local dependency and includes changes after the published
-tag. [Release status](releases.md#current-release) records package availability;
+`1.0.0` tag. [Release status](releases.md#current-release) records package availability;
 an older tagged checkout may not provide this workflow.
 
 ## Create and play

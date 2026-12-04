@@ -3,8 +3,8 @@
 For the complete create → play → test → web walkthrough, use the
 [quickstart](quickstart.md). This page owns prerequisites, dependency modes
 and output layout. [Releases and support](releases.md#current-release) records
-which version and package assets are actually published; these instructions
-follow the current source checkout.
+the published `1.0.0` tag and its package availability. These instructions follow
+the current source checkout.
 
 ## Requirements
 
