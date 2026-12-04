@@ -121,11 +121,10 @@ fn retainSessionBundles(allocator: std.mem.Allocator, root: []const u8, maximum:
     while (try iterator.next()) |entry| {
         if (entry.kind != .directory) continue;
         const parsed = parseBundleName(entry.name) orelse continue;
-        if (!try ownedIncident(dir, entry.name)) continue;
+        const modified_ns = (try ownedIncidentMtime(dir, entry.name)) orelse continue;
         const owned_name = try allocator.dupe(u8, entry.name);
         errdefer allocator.free(owned_name);
-        const info = try dir.statFile(entry.name);
-        try bundles.append(allocator, .{ .name = owned_name, .session = parsed.session, .failure = parsed.failure, .modified_ns = info.mtime });
+        try bundles.append(allocator, .{ .name = owned_name, .session = parsed.session, .failure = parsed.failure, .modified_ns = modified_ns });
     }
     std.mem.sort(Bundle, bundles.items, {}, lessBundle);
     while (bundles.items.len > maximum) {
@@ -141,17 +140,17 @@ fn retainSessionBundles(allocator: std.mem.Allocator, root: []const u8, maximum:
     }
 }
 
-fn ownedIncident(root: std.fs.Dir, name: []const u8) !bool {
+fn ownedIncidentMtime(root: std.fs.Dir, name: []const u8) !?i128 {
     var dir = try root.openDir(name, .{ .iterate = true, .no_follow = true });
     defer dir.close();
     var marker: [64]u8 = undefined;
-    var file = dir.openFile(incident_marker, .{}) catch return false;
+    var file = dir.openFile(incident_marker, .{}) catch return null;
     defer file.close();
     const length = try file.readAll(&marker);
-    if (!std.mem.eql(u8, marker[0..length], incident_owner)) return false;
+    if (!std.mem.eql(u8, marker[0..length], incident_owner)) return null;
     var entries = dir.iterate();
     while (try entries.next()) |entry| {
-        if (entry.kind != .file) return false;
+        if (entry.kind != .file) return null;
         if (!std.mem.eql(u8, entry.name, incident_marker) and
             !std.mem.eql(u8, entry.name, "metadata.json") and
             !std.mem.eql(u8, entry.name, "environment.json") and
@@ -161,9 +160,9 @@ fn ownedIncident(root: std.fs.Dir, name: []const u8) !bool {
             !std.mem.eql(u8, entry.name, "commands.json") and
             !std.mem.eql(u8, entry.name, "trace.json") and
             !std.mem.eql(u8, entry.name, "replay.json") and
-            !std.mem.eql(u8, entry.name, "screenshot.png")) return false;
+            !std.mem.eql(u8, entry.name, "screenshot.png")) return null;
     }
-    return true;
+    return (try dir.stat()).mtime;
 }
 
 fn parseBundleName(name: []const u8) ?struct { session: u64, failure: u64 } {

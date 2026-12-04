@@ -242,11 +242,7 @@ pub const RotatingFile = struct {
         errdefer dir.close();
         var buffer: [96]u8 = undefined;
         const lock_name = try std.fmt.bufPrint(&buffer, "{s}.lock", .{name});
-        var target: [std.fs.max_path_bytes]u8 = undefined;
-        if (dir.readLink(lock_name, &target)) |_| return error.InvalidLogFile else |err| switch (err) {
-            error.FileNotFound, error.NotLink => {},
-            else => return err,
-        }
+        try requireRegular(dir, lock_name);
         const lock_file = dir.createFile(lock_name, .{
             .truncate = false,
             .lock = .exclusive,
@@ -269,7 +265,7 @@ pub const RotatingFile = struct {
     pub fn append(self: *RotatingFile, record: []const u8) !void {
         if (record.len > self.max_bytes) return error.LogRecordTooLarge;
         if (self.file == null) {
-            try self.requireRegular(self.name);
+            try requireRegular(self.dir, self.name);
             const file = try self.dir.createFile(self.name, .{ .truncate = false, .read = true });
             errdefer file.close();
             self.discarded_bytes +|= try self.trimOversized(file);
@@ -277,7 +273,7 @@ pub const RotatingFile = struct {
             var buffer: [96]u8 = undefined;
             for (1..@as(usize, self.archives) + 1) |index| {
                 const name = try self.archiveName(&buffer, @intCast(index));
-                try self.requireRegular(name);
+                try requireRegular(self.dir, name);
                 const archive = self.dir.openFile(name, .{ .mode = .read_write }) catch |err| switch (err) {
                     error.FileNotFound => continue,
                     else => return err,
@@ -325,15 +321,33 @@ pub const RotatingFile = struct {
         return start;
     }
 
-    fn requireRegular(self: *RotatingFile, name: []const u8) !void {
-        // lstat semantics: never follow a caller-created symlink when rotating.
+    fn requireRegular(dir: std.fs.Dir, name: []const u8) !void {
+        if (@import("builtin").os.tag == .windows) {
+            // Zig 0.15 readLink reports Unexpected for ordinary Windows files.
+            const windows = std.os.windows;
+            const path = try windows.sliceToPrefixedFileW(dir.fd, name);
+            const handle = windows.OpenFile(path.span(), .{
+                .dir = dir.fd,
+                .access_mask = windows.FILE_READ_ATTRIBUTES,
+                .creation = windows.FILE_OPEN,
+                .filter = .any,
+                .follow_symlinks = false,
+            }) catch |err| switch (err) {
+                error.FileNotFound => return,
+                else => return err,
+            };
+            const file: std.fs.File = .{ .handle = handle };
+            defer file.close();
+            if ((try file.stat()).kind != .file) return error.InvalidLogFile;
+            return;
+        }
         var target: [std.fs.max_path_bytes]u8 = undefined;
-        if (self.dir.readLink(name, &target)) |_| return error.InvalidLogFile else |err| switch (err) {
+        if (dir.readLink(name, &target)) |_| return error.InvalidLogFile else |err| switch (err) {
             error.NotLink => {},
             error.FileNotFound => return,
             else => return err,
         }
-        const info = try self.dir.statFile(name);
+        const info = try dir.statFile(name);
         if (info.kind != .file) return error.InvalidLogFile;
     }
 
@@ -344,7 +358,7 @@ pub const RotatingFile = struct {
     fn rotate(self: *RotatingFile) !void {
         // Validate the entire set before changing any files.
         var buffer: [96]u8 = undefined;
-        for (1..@as(usize, self.archives) + 1) |index| try self.requireRegular(try self.archiveName(&buffer, @intCast(index)));
+        for (1..@as(usize, self.archives) + 1) |index| try requireRegular(self.dir, try self.archiveName(&buffer, @intCast(index)));
         if (self.file) |file| file.close();
         self.file = null;
         var index = self.archives;
