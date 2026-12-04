@@ -80,7 +80,7 @@ export function createBrowserArtifacts({canvas, encodeScreenshot = () => canvas?
     try {
       const details = {phase: boundedText(phase), error: boundedText(error), operation: boundedText(operation)};
       log("err", "engine", "runtime failure", details);
-      const captured = captureFrame();
+      const captured = logging.captureIncidentScreenshots === false ? null : captureFrame();
       const incident = {
         version: 1, session_id: eventLog.session, failure_id: ++eventLog.failure, frame_id: eventLog.frame,
         ...details, renderer: rendererDiagnostic,

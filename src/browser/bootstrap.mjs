@@ -20,6 +20,7 @@ const requestedRenderer = parameters.get("renderer") ?? "webgl2";
 const loggingLevel = parameters.get("peas-log");
 const logging = loggingLevel !== null ? {
   level: loggingLevel,
+  captureIncidentScreenshots: parameters.get("peas-log-screenshots") !== "off",
   categories: parameters.has("peas-log-categories") && parameters.get("peas-log-categories") !== "all" ? parameters.get("peas-log-categories").split(",") : undefined,
 } : null;
 const host = createBrowserHost({canvas, logging});

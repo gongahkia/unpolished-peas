@@ -100,4 +100,15 @@ assert.equal(JSON.parse(files()["incident-42-6.json"]).operation, "game.draw");
 assert.equal(JSON.parse(files()["incident-42-6.json"]).screenshot, null);
 assert.equal(JSON.parse(files()["logging.json"]).events.dropped_incidents, 2);
 assert.equal(events.failure("draw", {toString() { throw new Error("must not replace original failure"); }}), null);
+
+let encodingAttempts = 0;
+const screenshotDisabled = createBrowserArtifacts({
+  canvas: {toDataURL: () => { encodingAttempts += 1; return "data:image/png;base64,AA=="; }},
+  logging: {sessionId: 43, captureIncidentScreenshots: false},
+});
+const incident = screenshotDisabled.failure("init", "OriginalError", "game.init");
+const saved = JSON.parse(screenshotDisabled.snapshot().find(({name}) => name === incident).data);
+assert.equal(saved.error, "OriginalError");
+assert.equal(saved.screenshot, null);
+assert.equal(encodingAttempts, 0);
 console.log("browser structured logs passed: native-compatible records, filtering, Unicode bounds, no disabled clocks and four distinct incidents");

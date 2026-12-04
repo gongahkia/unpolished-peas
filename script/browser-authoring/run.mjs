@@ -144,7 +144,14 @@ async function runCase(browser, name, checks) {
     validateWebGlReadback(driver.captureProbe, "independent WebGL probe");
     assert.ok(driver.captureProbe.png_capture_available || browser === "safari", "only independently unavailable Safari PNG may use nullable capture");
     result.status = "failed"; // Once the prerequisites work, assertion failures are regressions.
-    await driver.navigate(base + "/" + name + "/?renderer=webgl2" + (values.logging ? "&peas-log=debug" : ""));
+    const parameters = new URLSearchParams({renderer: "webgl2"});
+    if (values.logging) {
+      parameters.set("peas-log", "debug");
+      // Keep structured incident checks enabled when the browser cannot encode
+      // canvas PNGs. The driver captures screenshots independently of WebGL.
+      if (browser === "safari" && !driver.captureProbe.png_capture_available) parameters.set("peas-log-screenshots", "off");
+    }
+    await driver.navigate(base + "/" + name + "/?" + parameters);
     await driver.wait(() => Boolean(window.unpolishedPeas?.rendererDiagnostic), null, "renderer diagnostic");
     const diagnostic = await driver.evaluate(() => window.unpolishedPeas.rendererDiagnostic);
     result.renderer_diagnostic = diagnostic;
