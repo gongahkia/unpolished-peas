@@ -12,7 +12,7 @@ const encoder = new TextEncoder();
 const levels = Object.freeze(["trace", "debug", "info", "warn", "err", "fatal"]);
 const categories = Object.freeze(["engine", "assets", "render", "input", "audio", "storage", "diagnostics", "platform"]);
 
-export function createBrowserArtifacts({canvas, limits = artifactLimits, logging = null, onEvent = null, clock = () => globalThis.performance?.now?.() ?? Date.now()} = {}) {
+export function createBrowserArtifacts({canvas, encodeScreenshot = () => canvas?.toDataURL?.("image/png"), limits = artifactLimits, logging = null, onEvent = null, clock = () => globalThis.performance?.now?.() ?? Date.now()} = {}) {
   for (const name of Object.keys(artifactLimits)) {
     if (!Number.isSafeInteger(limits[name]) || limits[name] < 1 || limits[name] > artifactLimits[name]) throw new Error("invalid_artifact_limits:" + name);
   }
@@ -120,9 +120,9 @@ export function createBrowserArtifacts({canvas, limits = artifactLimits, logging
   let rendererDiagnostic = null;
 
   function captureFrame() {
-    if (!canvas?.toDataURL) return null;
     try {
-      const value = canvas.toDataURL("image/png");
+      const value = encodeScreenshot();
+      if (value === undefined) return null;
       if (typeof value !== "string" || !/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(value) || value.length > limits.screenshotBytes) {
         counts.screenshot.rejected += 1;
         return null;

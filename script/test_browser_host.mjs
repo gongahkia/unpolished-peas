@@ -343,6 +343,35 @@ assert.equal(stableHost.imports.env.up_host_gl_context_create(320, 180), Status.
 assert.equal(stableHost.imports.env.up_host_gl_context_lost(), 0);
 stableHost.imports.env.up_host_teardown();
 
+const safariCanvas = new FakeCanvas();
+const safariGl = safariCanvas.gl;
+const bottomUpPixels = [0, 0, 255, 255, 255, 0, 0, 255];
+Object.assign(safariGl, {
+  drawingBufferWidth: 1,
+  drawingBufferHeight: 2,
+  READ_FRAMEBUFFER: 30,
+  READ_FRAMEBUFFER_BINDING: 31,
+  getParameter: () => null,
+  readPixels: (_x, _y, _width, _height, _format, _type, pixels) => pixels.set(bottomUpPixels),
+});
+safariCanvas.toDataURL = () => { throw new Error("WebGL canvas encoding is unavailable"); };
+const screenshotCanvas = {
+  getContext: () => ({
+    createImageData: () => ({data: new Uint8ClampedArray(8)}),
+    putImageData: (image) => assert.deepEqual([...image.data], [255, 0, 0, 255, 0, 0, 255, 255]),
+  }),
+  toDataURL: () => "data:image/png;base64,AA==",
+};
+const safariHost = createBrowserHost({
+  canvas: safariCanvas,
+  document: {createElement: () => screenshotCanvas},
+  navigator: {userAgent: "Version/26.0 Safari/605.1.15"},
+  fontFixture: debugFontFixture,
+});
+assert.equal(safariHost.imports.env.up_host_gl_context_create(1, 2), Status.ok);
+assert.equal(safariHost.captureFrame(), "data:image/png;base64,AA==");
+safariHost.imports.env.up_host_teardown();
+
 // Console adapters commonly stringify arguments (including our real-browser
 // instrumentation). Structured fields must not make the default sink throw.
 const consoleLines = [];

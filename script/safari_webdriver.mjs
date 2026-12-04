@@ -174,8 +174,9 @@ export function probeWebGlCapture() {
   const pixel = new Uint8Array(4);
   gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
   const error = gl.getError();
+  const context_lost = gl.isContextLost();
   const capture = canvas.toDataURL("image/png");
-  return {context_lost: gl.isContextLost(), error, pixel: Array.from(pixel), png_capture_available: capture.startsWith("data:image/png"), png_capture_result: capture.slice(0, 40)};
+  return {context_lost, error, pixel: Array.from(pixel), png_capture_available: !gl.isContextLost() && capture.startsWith("data:image/png"), png_capture_result: capture.slice(0, 40)};
 }
 
 export function webGlRenderContract() {

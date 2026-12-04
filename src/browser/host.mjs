@@ -6,6 +6,7 @@ import {createBrowserArtifacts} from "./artifacts.mjs";
 import {createDebugFont, debugFontAssetDiagnostic, forEachDebugFontGlyph} from "./debug_font.mjs";
 import {decodeStableImage, stableImageAssetDiagnostic} from "./image_asset.mjs";
 import {createWebGpuBackend} from "./webgpu_backend.mjs";
+import {browserTarget} from "./renderer_diagnostics.mjs";
 
 function localStorageOrNull() {
   try {
@@ -51,6 +52,7 @@ export function createBrowserHost({
   logging = null,
 } = {}) {
   let gl = null;
+  const safari = browserTarget(navigatorRef) === "safari";
   let webgpu = null;
   let webgpuDeviceLossHandler = null;
   let contextLost = false;
@@ -98,10 +100,11 @@ export function createBrowserHost({
     logger?.[sink]?.(`unpolished-peas session=${event.session_id} frame=${event.frame_id} ${event.level}/${event.category}: ${event.message} fields=${JSON.stringify(event.fields)}`);
   };
   let artifacts;
-  try { artifacts = createBrowserArtifacts({canvas, logging, onEvent: onLogEvent}); }
+  const encodeScreenshot = safari ? captureSafariScreenshot : undefined;
+  try { artifacts = createBrowserArtifacts({canvas, encodeScreenshot, logging, onEvent: onLogEvent}); }
   catch (error) {
     try { logger?.warn?.("unpolished-peas logging disabled: " + error.message); } catch {}
-    artifacts = createBrowserArtifacts({canvas});
+    artifacts = createBrowserArtifacts({canvas, encodeScreenshot});
   }
   function note(level, category, message, fields) {
     if (artifacts.logEnabled) return artifacts.log(level, category, message, fields);
@@ -1006,6 +1009,37 @@ export function createBrowserHost({
     gl.drawArrays(gl.TRIANGLES, 0, 6);
     gl.flush();
     return Status.ok;
+  }
+
+  function captureSafariScreenshot() {
+    if (!gl) return canvas?.toDataURL?.("image/png");
+    if (gl.isContextLost()) return null;
+    const width = gl.drawingBufferWidth;
+    const height = gl.drawingBufferHeight;
+    const stride = width * 4;
+    if (width <= 0 || height <= 0 || stride * height > 64 * 1024 * 1024) return null;
+    const output = documentRef?.createElement?.("canvas");
+    if (!output) return null;
+    output.width = width;
+    output.height = height;
+    const context = output.getContext("2d");
+    if (!context) return null;
+    // Safari can lose its WebGL context when encoding the WebGL canvas itself.
+    const pixels = new Uint8Array(stride * height);
+    const previous = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    try {
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    } finally {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, previous);
+    }
+    if (gl.isContextLost()) return null;
+    const image = context.createImageData(width, height);
+    for (let row = 0; row < height; row += 1) {
+      image.data.set(pixels.subarray(row * stride, (row + 1) * stride), (height - 1 - row) * stride);
+    }
+    context.putImageData(image, 0, 0);
+    return output.toDataURL("image/png");
   }
 
   function pushClip(x, y, width, height) {
