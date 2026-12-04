@@ -3,7 +3,8 @@ import {readFile, writeFile} from "node:fs/promises";
 import {check, ready, frame} from "./browser-authoring/checks.mjs";
 
 export async function surfaceChecks(driver, {directory, references}) {
-  await ready(driver);
+  // This fixture selects cases through its Wasm exports and sends no input.
+  await ready(driver, false);
   const metadata = JSON.parse(await readFile(join(references, "surface.json"), "utf8"));
   check(metadata.cases === 12 && metadata.width === 48 && metadata.height === 32, "complete CPU fixture required");
   const observations = {reference: metadata, cases: [], creationFailures: []};
