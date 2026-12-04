@@ -28,7 +28,10 @@ jobs:
         timeout-minutes: 6
       - run: zig build test-render-capacity-gpu -Doptimize=ReleaseFast -Dbrowser-optimize=ReleaseFast -j2 --summary all
         timeout-minutes: 10
-      - run: zig build test-surface-gpu-native test-surface-gpu-browser -Doptimize=ReleaseFast -Dbrowser-optimize=ReleaseFast -j2 --summary all
+      # SDL opens foreground windows, so finish its tests before Safari takes focus.
+      - run: zig build test-surface-gpu-native -Doptimize=ReleaseFast -j2 --summary all
+        timeout-minutes: 8
+      - run: zig build test-surface-gpu-browser -Doptimize=ReleaseFast -Dbrowser-optimize=ReleaseFast -j2 --summary all
         timeout-minutes: 8
       - run: zig build test-browser-chess -Doptimize=ReleaseFast -Dbrowser-optimize=ReleaseFast -j2 --summary all
         timeout-minutes: 8
