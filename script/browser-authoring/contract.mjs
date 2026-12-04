@@ -29,6 +29,13 @@ try {
   assert.equal(compact.rgba, undefined);
   assert.equal(array.rgba_base64, undefined);
   assert.throws(() => readFrame({width: 1, height: 1, encoding: "invalid"}), /unsupported/);
+  const {host, runtime} = globalThis.window.unpolishedPeas;
+  host.captureFrame = () => { throw new Error("PNG capture is unavailable"); };
+  runtime.up_browser_present = (mode) => { assert.equal(mode, 0); return 0; };
+  const pixelsOnly = readFrame({width: 513, height: 17, capturePng: false});
+  assert.equal(pixelsOnly.png, null);
+  assert.equal(pixelsOnly.presentStatus, 0);
+  assert.deepEqual(pixelsOnly.rgba, array.rgba);
 } finally {
   if (previousWindow === undefined) delete globalThis.window;
   else globalThis.window = previousWindow;
@@ -38,7 +45,7 @@ const directory = await mkdtemp(join(tmpdir(), "peas-authoring-contract-"));
 try {
   const png = await readFile(new URL("../../examples/assets/ball.png", import.meta.url));
   const pixels = [10, 20, 30, 255];
-  const base = {width: 1, height: 1, physicalWidth: png.readUInt32BE(16), physicalHeight: png.readUInt32BE(20), error: 0, contextLost: false, protocolFailure: -1, rgba: pixels, png: "data:image/png;base64," + png.toString("base64")};
+  const base = {width: 1, height: 1, physicalWidth: png.readUInt32BE(16), physicalHeight: png.readUInt32BE(20), error: 0, contextLost: false, presentStatus: 0, protocolFailure: -1, rgba: pixels, png: "data:image/png;base64," + png.toString("base64")};
   const reference = join(directory, "native.rgba");
   await writeFile(reference, Buffer.from(pixels));
   await compareReference({rgba: [11, 19, 30, 255]}, reference);

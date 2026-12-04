@@ -18,10 +18,11 @@ export async function ready(driver, focus = true) {
 
 // Both transports call exactly this function. No PNG decoding dependency:
 // present and read WebGL in one task, then sample logical pixel centres.
-export function readFrame({width, height, encoding = "array"}) {
+export function readFrame({width, height, encoding = "array", capturePng = true}) {
   if (encoding !== "array" && encoding !== "base64") throw new Error("unsupported frame readback encoding");
   const api = window.unpolishedPeas;
-  const png = api.host.captureFrame();
+  const presentStatus = capturePng ? 0 : api.runtime.up_browser_present(0);
+  const png = capturePng ? api.host.captureFrame() : null;
   const gl = api.host.context();
   const physicalWidth = gl.drawingBufferWidth, physicalHeight = gl.drawingBufferHeight;
   const physical = new Uint8Array(physicalWidth * physicalHeight * 4);
@@ -43,14 +44,17 @@ export function readFrame({width, height, encoding = "array"}) {
     for (let i = 0; i < rgba.length; i += 32768) binary += String.fromCharCode(...rgba.subarray(i, i + 32768));
     pixels = {rgba_base64: btoa(binary)};
   } else pixels = {rgba: Array.from(rgba)};
-  return {width, height, physicalWidth, physicalHeight, error, contextLost, png, ...pixels, fixture, protocolFailure: api.runtime.up_browser_protocol_failure_phase()};
+  return {width, height, physicalWidth, physicalHeight, error, contextLost, presentStatus, png, ...pixels, fixture, protocolFailure: api.runtime.up_browser_protocol_failure_phase()};
 }
 
 export async function frame(driver, directory, label, width, height) {
-  const value = await driver.evaluate(readFrame, {width, height});
-  check(value.error === 0 && !value.contextLost && value.protocolFailure === -1, `${label}: renderer/protocol must be healthy`);
+  const capturePng = driver.name !== "safari" || driver.captureProbe.png_capture_available;
+  const value = await driver.evaluate(readFrame, {width, height, capturePng});
+  const {rgba, png, ...metadata} = value;
+  await writeFile(join(directory, `${label}-readback.json`), JSON.stringify({...metadata, pngCaptureAvailable: Boolean(png)}, null, 2) + "\n");
+  check(value.presentStatus === 0 && value.error === 0 && !value.contextLost && value.protocolFailure === -1, `${label}: renderer/protocol must be healthy ${JSON.stringify(metadata)}`);
   check(value.physicalWidth > 0 && value.physicalHeight > 0 && value.rgba.length === width * height * 4, `${label}: incomplete readback`);
-  check(value.png?.startsWith("data:image/png") || (driver.name === "safari" && !driver.captureProbe.png_capture_available && value.png === null), `${label}: PNG capture failed despite independent probe`);
+  check(value.png?.startsWith("data:image/png") || (!capturePng && value.png === null), `${label}: PNG capture failed despite independent probe`);
   if (value.png) {
     const bytes = Buffer.from(value.png.split(",")[1] ?? "", "base64");
     check(bytes.length >= 24 && bytes.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex")), `${label}: invalid/empty PNG capture`);
@@ -58,8 +62,6 @@ export async function frame(driver, directory, label, width, height) {
   }
   await writeFile(join(directory, `${label}.rgba`), Buffer.from(value.rgba));
   if (value.png) await writeFile(join(directory, `${label}-canvas.png`), Buffer.from(value.png.split(",")[1], "base64"));
-  const {rgba, png, ...metadata} = value;
-  await writeFile(join(directory, `${label}-readback.json`), JSON.stringify({...metadata, pngCaptureAvailable: Boolean(png)}, null, 2) + "\n");
   return value;
 }
 
